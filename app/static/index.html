@@ -16,6 +16,7 @@
       <div class="navsep">분석</div>
       <button data-scr="dash" class="on"><span class="ic">📊</span><em>통합 대시보드</em></button>
       <button data-scr="sales"><span class="ic">🛒</span><em>판매 분석</em></button>
+      <button data-scr="price"><span class="ic">💲</span><em>판매가·수량</em></button>
       <button data-scr="logi"><span class="ic">🚚</span><em>기본 물류 지표</em></button>
       <button data-scr="trend"><span class="ic">📈</span><em>구매 트렌드</em></button>
       <button data-scr="pnl"><span class="ic">📋</span><em>월별 실적</em></button>
@@ -128,6 +129,40 @@
         <div class="panel"><h2 style="margin-top:0">🛒 판매 분석 <span class="sub" id="saInfo">기본 지표(매출·수량·원가) · 유입 지표(조회·전환·객단가) · 헤더 클릭 정렬</span></h2>
           <div class="scrollbox mtxbox"><table class="mtx sortable"><thead id="saHead"></thead><tbody id="saBody"></tbody></table></div>
         </div>
+      </section>
+
+      <!-- ---------- SKU별 판매가·수량 화면 ---------- -->
+      <section class="screen" id="scr-price">
+        <div class="bar consolebar console2">
+          <div class="frow">
+            <div class="fg"><label>카테고리</label>
+              <div class="cascade">
+                <select class="psel casc" disabled><option>상품 카테고리</option></select><span class="cchev">›</span>
+                <select class="psel casc" disabled><option>하위 카테고리</option></select><span class="cchev">›</span>
+                <select class="psel casc" id="prCat"><option value="">세부 카테고리 (전체)</option></select>
+              </div>
+            </div>
+            <div class="fg"><label>브랜드</label><select class="psel" id="prBrand" disabled><option>전체</option></select></div>
+            <div class="fg grow"><label>SKU ID / SKU명</label><input type="text" id="prQ" placeholder="입력해주세요."></div>
+            <div class="fg"><label>보기</label><select class="psel" id="prUnit"><option value="sku">상품별</option><option value="item">벤더아이템별</option></select></div>
+          </div>
+          <div class="frow">
+            <div class="fg"><label>날짜</label><span class="dateui"><input type="date" id="prStart"><span class="dsep">~</span><input type="date" id="prEnd"></span></div>
+            <div class="fg"><label class="hint">월별 보기</label><select class="psel" id="prMonth"><option value="">월별 보기</option></select></div>
+            <div class="fg"><label class="hint">분기별 보기</label><select class="psel" id="prQuarter"><option value="">분기별 보기</option></select></div>
+            <span class="sp" style="flex:1"></span>
+            <button class="btn" id="prReset">↻ 초기화</button>
+            <button class="resetbtn" id="prSearch">검색</button>
+          </div>
+        </div>
+        <div id="prCards" class="cards"></div>
+        <div class="panel"><h2 style="margin-top:0">💲 SKU별 판매가·수량 <span class="sub" id="prInfo">평균 판매가(ASP) = 매출액 ÷ 판매수량 · 상품명 클릭 시 일자별 판매가·수량 추이</span></h2>
+          <div class="scrollbox mtxbox"><table class="mtx sortable"><thead id="prHead"></thead><tbody id="prBody"></tbody></table></div>
+        </div>
+        <div id="priceModal" class="modal"><div class="modalbox"><div class="modalhead"><span class="t" id="prModalTitle"></span><button id="prModalClose">✕</button></div>
+          <canvas id="prChart" height="90"></canvas>
+          <div class="scrollbox" style="margin-top:12px;max-height:280px"><table class="sortable"><thead><tr><th>날짜</th><th class="num">판매가(ASP)</th><th class="num">판매수량</th><th class="num">매출액</th></tr></thead><tbody id="prTrendBody"></tbody></table></div>
+        </div></div>
       </section>
 
       <!-- ---------- 기본 물류 지표 화면 (쿠팡 프리미엄데이터 콘솔풍) ---------- -->

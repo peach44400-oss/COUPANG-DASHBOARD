@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "url": "https://github.com/peach44400-oss/COUPANG-DASHBOARD/releases/latest/download/CoupangDash.exe",
-  "notes": "· 월별 실적(계획 대비) 탭 추가 — BM 손익 브리지 구조(Actual / vs.plan / vs.plan_Amt)\n· GMV·PPM은 데이터 자동, CAC%·Rebate%·AD%·PD%·Vine%·NGM·YoY·Plan은 입력(자동 저장)\n· Gap=NGM−Plan, Gap_Amt=Gap×GMV 자동 · CSV 내보내기"
+  "notes": "· SKU별 판매가·수량 탭 추가 — 판매수량, 평균 판매가(ASP=매출÷수량), 최저/최고 일판매가, 매출액, 반품\n· 상품명 클릭 시 일자별 판매가·수량 추이 차트+표 (가격 변동 추적)\n· 상품별/벤더아이템별 보기, 카테고리·SKU·날짜·월/분기 필터"
 }

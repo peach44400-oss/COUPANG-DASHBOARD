@@ -43,6 +43,7 @@ function go(scr){
   $('dashPeriod').style.display=(scr==='dash')?'':'none';
   if(scr==='dash'&&!dashLoaded) loadDash();
   if(scr==='sales') showSales();
+  if(scr==='price') showPrice();
   if(scr==='logi') showLogi();
   if(scr==='trend') showTrend();
   if(scr==='pnl') showPnl();
@@ -346,6 +347,71 @@ $('loStart').onchange=function(){$('loMonth').value='';$('loQuarter').value='';r
 $('loEnd').onchange=function(){$('loMonth').value='';$('loQuarter').value='';renderLogi();};
 $('loQ').addEventListener('keydown',function(e){if(e.key==='Enter')renderLogi();});
 $('loReset').onclick=function(){$('loQ').value='';$('loCat').value='';$('loFC').value='';$('loMonth').value='';$('loQuarter').value='';$('loStart').value=window.D.period[0];$('loEnd').value=window.D.period[1];renderLogi();};
+
+/* ---------- SKU별 판매가·수량 (ASP = GMV ÷ 판매수량) ---------- */
+let priceSeeded=false, prChartObj=null;
+async function showPrice(){
+  const D=await ensureD();
+  if(!D){ $('prInfo').textContent='데이터 없음 — [데이터 관리]에서 업로드하세요'; return; }
+  if(!priceSeeded){ seedDates($('prStart'),$('prEnd')); fillCatSel('prCat'); fillMonthSel('prMonth'); fillQSel('prQuarter'); priceSeeded=true; }
+  renderPrice();
+}
+function prPass(r,s,e,cat){var d=r[0]; if(s&&d<s)return false; if(e&&d>e)return false; if(cat&&window.D.CN[r[3]]!==cat)return false; return true;}
+function prAgg(){
+  const D=window.D, q=$('prQ').value.trim().toLowerCase(), s=$('prStart').value, e=$('prEnd').value, cat=$('prCat').value, unit=$('prUnit').value;
+  const idx=unit==='item'?1:2, names=unit==='item'?D.VN:D.SN, m=new Map();
+  D.F.forEach(function(r){ if(!prPass(r,s,e,cat))return; var k=r[idx], nm=names[k];
+    if(q&&String(nm).toLowerCase().indexOf(q)<0)return;
+    if(!m.has(k))m.set(k,{key:k,name:nm,units:0,gmv:0,ret:0,days:{},minP:Infinity,maxP:0});
+    var a=m.get(k); a.units+=r[5]; a.gmv+=r[4]; a.ret+=r[6];
+    var dd=a.days[r[0]]||(a.days[r[0]]={g:0,u:0}); dd.g+=r[4]; dd.u+=r[5];
+  });
+  return Array.from(m.values()).map(function(a){
+    Object.keys(a.days).forEach(function(d){var x=a.days[d]; if(x.u>0){var p=x.g/x.u; if(p<a.minP)a.minP=p; if(p>a.maxP)a.maxP=p;}});
+    a.asp=a.units?a.gmv/a.units:0; if(a.minP===Infinity)a.minP=0; return a;
+  }).filter(function(a){return a.units||a.gmv;}).sort(function(a,b){return b.units-a.units;});
+}
+function renderPrice(){
+  const rows=prAgg(), label=$('prUnit').value==='item'?'벤더아이템':'상품명';
+  $('prHead').innerHTML='<tr><th>#</th><th>'+label+'</th><th class="num">판매수량</th><th class="num">평균 판매가(ASP)</th><th class="num">최저 일판매가</th><th class="num">최고 일판매가</th><th class="num">매출액(GMV)</th><th class="num">반품수량</th></tr>';
+  $('prBody').innerHTML=rows.map(function(o,i){
+    return '<tr><td class="rk">'+(i+1)+'</td><td><a class="link" data-prk="'+o.key+'">'+o.name+'</a></td>'
+      +'<td class="num" style="font-weight:700">'+fmtWon(o.units)+'</td><td class="num" style="font-weight:700;color:var(--brand)">'+fmtWon(o.asp)+'원</td>'
+      +'<td class="num">'+fmtWon(o.minP)+'원</td><td class="num">'+fmtWon(o.maxP)+'원</td>'
+      +'<td class="num">'+fmtWon(o.gmv)+'</td><td class="num">'+fmtWon(o.ret)+'</td></tr>';
+  }).join('')||'<tr><td colspan="8" style="text-align:center;color:var(--faint)">해당 조건의 데이터 없음</td></tr>';
+  $('prBody').querySelectorAll('[data-prk]').forEach(function(a){a.onclick=function(){openPriceTrend(+a.dataset.prk, a.textContent);};});
+  var tu=0,tg=0; rows.forEach(function(o){tu+=o.units;tg+=o.gmv;});
+  $('prCards').innerHTML=[['품목 수',rows.length.toLocaleString()],['총 판매수량',fmtWon(tu)+'개'],['총 매출액',fmtWon(tg)+'원'],['전체 평균 판매가',fmtWon(tu?tg/tu:0)+'원']]
+    .map(function(c){return '<div class="card sm"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div></div>';}).join('');
+  $('prInfo').textContent=rows.length+'개 · '+($('prStart').value||'')+' ~ '+($('prEnd').value||'')+' · 판매수량 많은 순 · 상품명 클릭 → 일자별 추이';
+}
+function openPriceTrend(key, name){
+  const D=window.D, s=$('prStart').value, e=$('prEnd').value, cat=$('prCat').value, idx=$('prUnit').value==='item'?1:2, days={};
+  D.F.forEach(function(r){ if(r[idx]!==key||!prPass(r,s,e,cat))return; var x=days[r[0]]||(days[r[0]]={g:0,u:0}); x.g+=r[4]; x.u+=r[5]; });
+  var keys=Object.keys(days).sort(), units=keys.map(function(d){return days[d].u;}), asp=keys.map(function(d){return days[d].u?Math.round(days[d].g/days[d].u):null;});
+  $('prModalTitle').textContent=name+' — 일자별 판매가·수량 ('+(s||'')+' ~ '+(e||'')+')';
+  $('prTrendBody').innerHTML=keys.slice().reverse().map(function(d){var x=days[d];return '<tr><td>'+d+'</td><td class="num">'+(x.u?fmtWon(x.g/x.u)+'원':'—')+'</td><td class="num">'+fmtWon(x.u)+'</td><td class="num">'+fmtWon(x.g)+'</td></tr>';}).join('');
+  $('priceModal').classList.add('open');
+  if(prChartObj){prChartObj.destroy();prChartObj=null;}
+  prChartObj=new Chart($('prChart'),{data:{labels:keys,datasets:[
+    {type:'bar',label:'판매수량',data:units,backgroundColor:'rgba(52,106,255,.45)',borderColor:'#346AFF',borderWidth:1,yAxisID:'y',order:2},
+    {type:'line',label:'판매가(ASP)',data:asp,borderColor:'#F59E0B',backgroundColor:'rgba(245,158,11,.15)',tension:.25,pointRadius:2,spanGaps:true,yAxisID:'y1',order:1}
+  ]},options:{responsive:true,interaction:{mode:'index',intersect:false},
+    scales:{y:{position:'left',ticks:{callback:function(v){return Math.round(v).toLocaleString();}}},
+            y1:{position:'right',grid:{drawOnChartArea:false},ticks:{callback:function(v){return Math.round(v).toLocaleString()+'원';}}}}}});
+}
+$('prModalClose').onclick=function(){$('priceModal').classList.remove('open');};
+$('priceModal').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
+function prMonthPick(){var v=$('prMonth').value; if(v){var r=monthRange(v);$('prStart').value=r[0];$('prEnd').value=r[1];$('prQuarter').value='';} renderPrice();}
+function prQPick(){var v=$('prQuarter').value; if(v){var r=quarterRange(v);$('prStart').value=r[0];$('prEnd').value=r[1];$('prMonth').value='';} renderPrice();}
+$('prSearch').onclick=renderPrice;
+$('prUnit').onchange=renderPrice; $('prCat').onchange=renderPrice;
+$('prMonth').onchange=prMonthPick; $('prQuarter').onchange=prQPick;
+$('prStart').onchange=function(){$('prMonth').value='';$('prQuarter').value='';renderPrice();};
+$('prEnd').onchange=function(){$('prMonth').value='';$('prQuarter').value='';renderPrice();};
+$('prQ').addEventListener('keydown',function(e){if(e.key==='Enter')renderPrice();});
+$('prReset').onclick=function(){$('prQ').value='';$('prCat').value='';$('prMonth').value='';$('prQuarter').value='';$('prUnit').value='sku';$('prStart').value=window.D.period[0];$('prEnd').value=window.D.period[1];renderPrice();};
 
 /* ---------- 구매 트렌드 (지표 막대 + 구매전환율 선) ---------- */
 let trChartObj=null, trendSeeded=false;
