@@ -45,6 +45,7 @@ function go(scr){
   if(scr==='sales') showSales();
   if(scr==='logi') showLogi();
   if(scr==='trend') showTrend();
+  if(scr==='pnl') showPnl();
   if(scr==='data') loadState();
   if(scr==='update') updShow();
 }
@@ -383,6 +384,101 @@ $('trSearch').onclick=renderTrend2;
 $('trMetric').onchange=renderTrend2; $('trUnit').onchange=renderTrend2;
 $('trQ').addEventListener('keydown',function(e){if(e.key==='Enter')renderTrend2();});
 $('trReset').onclick=function(){$('trQ').value='';$('trMetric').value='4';$('trUnit').value='day';$('trStart').value=window.D.period[0];$('trEnd').value=window.D.period[1];renderTrend2();};
+
+/* ===========================================================
+   월별 실적 (계획 대비) — BM 손익 브리지 구조
+   GMV·PPM은 데이터 자동, 나머지(CAC/Rebate/AD/PD/Vine/NGM·YoY·Plan)는 입력(localStorage 저장)
+   =========================================================== */
+const PNL_METRICS=[['ppm','PPM'],['cac','CAC%'],['reb','Rebate%'],['ad','AD%'],['pd','PD%'],['vine','Vine%'],['ngm','NGM']];
+let pnlMode='act', pnlData={}, pnlSeeded=false;
+function pnlLoad(){try{pnlData=JSON.parse(localStorage.getItem('cw_pnl')||'{}');}catch(e){pnlData={};}}
+function pnlSave(){try{localStorage.setItem('cw_pnl',JSON.stringify(pnlData));}catch(e){}}
+function pnlGet(m,k){return (pnlData[m]&&pnlData[m][k]!=null)?pnlData[m][k]:'';}
+function pnlSet(m,k,v){if(!pnlData[m])pnlData[m]={};if(v===''||v==null||isNaN(parseFloat(v)))delete pnlData[m][k];else pnlData[m][k]=parseFloat(v);pnlSave();}
+function pnlAgg(){var a={};window.D.F.forEach(function(r){var m=r[0].slice(0,7);if(!a[m])a[m]={gmv:0,cogs:0,cpex:0};a[m].gmv+=r[4];a[m].cogs+=r[10];a[m].cpex+=r[11];});return a;}
+function pnlPPM(o){var vd=(window.VATDIV?VATDIV():1.1);var gmv=o.gmv/vd;if(!gmv)return 0;var ppp=gmv-(window.VATCOGS?VATCOGS(o.cogs):o.cogs);var pmc=(window.__pmcOn?-o.cpex/vd:0);return (ppp+pmc)/gmv*100;}
+function pctCell(v,colorVsZero){if(v===''||v==null||isNaN(v))return '<td class="num z">·</td>';var c=colorVsZero&&v<0?'color:var(--crit);font-weight:600':(colorVsZero&&v>0?'color:var(--ok);font-weight:600':'');return '<td class="num" style="'+c+'">'+(+v).toFixed(1)+'%</td>';}
+function amtCell(v){if(v===''||v==null||isNaN(v))return '<td class="num z">·</td>';var c=v<0?'color:var(--crit);font-weight:600':'color:var(--ok);font-weight:600';return '<td class="num" style="'+c+'">'+fmtWon(v)+'</td>';}
+function inCell(m,k,ph){var v=pnlGet(m,k);return '<td class="num"><input type="number" step="0.1" class="pcell" data-m="'+m+'" data-k="'+k+'" value="'+(v===''?'':v)+'" placeholder="'+(ph||'')+'" style="width:70px;text-align:right"></td>';}
+async function showPnl(){
+  const D=await ensureD();
+  if(!D){ $('pnlInfo').textContent='데이터 없음 — [데이터 관리]에서 업로드하세요'; return; }
+  if(!pnlSeeded){ pnlLoad(); pnlSeeded=true; }
+  renderPnl();
+}
+function renderPnl(){
+  var agg=pnlAgg(), months=Object.keys(agg).sort();
+  // 헤더 (3블록)
+  var mcols=PNL_METRICS.map(function(x){return '<th class="num">'+x[1]+'</th>';}).join('');
+  $('pnlHead').innerHTML=
+    '<tr><th rowspan="2">YY / MM</th><th class="num" colspan="13">Actual Performance</th>'
+    +'<th class="num" colspan="7" style="background:var(--brand-soft)">vs. plan (%p)</th>'
+    +'<th class="num" colspan="7" style="background:var(--brand-soft)">vs. plan_Amt</th></tr>'
+    +'<tr><th class="num">GMV</th><th class="num">GMV YoY</th><th class="num">PPM</th><th class="num">CAC%</th><th class="num">Rebate%</th><th class="num">AD%</th><th class="num">PD%</th><th class="num">Vine%</th><th class="num">NGM</th><th class="num">NGM YoY</th><th class="num">Plan</th><th class="num">Gap</th><th class="num">Gap_Amt</th>'
+    +mcols+mcols+'</tr>';
+  // 각 월 + Total 집계용
+  var tot={gmv:0, acc:{}, pln:{}, gapAmt:0}; PNL_METRICS.forEach(function(x){tot.acc[x[0]]=0;tot.pln[x[0]]=0;});
+  var rowsHtml=months.map(function(m){ return pnlRow(m, agg[m], tot); }).join('');
+  // Total 행 (GMV 가중 평균)
+  var tppm=tot.gmv?(tot.acc.ppm/tot.gmv):0;  // ppm_a already weighted-accumulated
+  function tAvg(o){return tot.gmv?o/tot.gmv:0;}
+  var tA={}, tP={}; PNL_METRICS.forEach(function(x){tA[x[0]]=tAvg(tot.acc[x[0]]);tP[x[0]]=tAvg(tot.pln[x[0]]);});
+  var totActCells='<td class="num">'+fmtWon(tot.gmv)+'</td><td class="num z">·</td>'
+    + PNL_METRICS.map(function(x){return pctCell(tA[x[0]]||'', x[0]==='cac'||x[0]==='ad');}).join('')
+    + '<td class="num z">·</td>' + pctCell(tP.ngm||'') + pctCell((tA.ngm-tP.ngm)||'',true) + amtCell(tot.gapAmt);
+  var totVsP=PNL_METRICS.map(function(x){return pctCell((tA[x[0]]-tP[x[0]])||'',true);}).join('');
+  var totVsPA=PNL_METRICS.map(function(x){return amtCell(((tA[x[0]]-tP[x[0]])/100*tot.gmv)||'');}).join('');
+  var totalRow='<tr style="font-weight:700;background:var(--th-strong)"><td>Total</td>'+totActCells+totVsP+totVsPA+'</tr>';
+  $('pnlBody').innerHTML=totalRow+rowsHtml;
+  // 입력 핸들러 (blur 시 저장·재계산)
+  $('pnlBody').querySelectorAll('.pcell').forEach(function(inp){ inp.onchange=function(){ pnlSet(inp.dataset.m, inp.dataset.k, inp.value); renderPnl(); }; });
+  $('pnlInfo').textContent=months.length+'개월 · '+(pnlMode==='act'?'실적 입력 모드':'계획 입력 모드')+' · 입력값 자동 저장';
+}
+function pnlRow(m, o, tot){
+  var gmv=o.gmv, ppmA=pnlPPM(o);
+  // 실적값: ppm은 자동, 나머지는 입력(_a)
+  function actVal(k){ return k==='ppm'?ppmA:(pnlGet(m,k+'_a')); }
+  function planVal(k){ return pnlGet(m,k+'_p'); }
+  var ngmA=actVal('ngm'), ngmP=planVal('ngm');
+  var gap=(ngmA!==''&&ngmP!=='')?(+ngmA-+ngmP):'';
+  var gapAmt=(gap!=='')?gap/100*gmv:'';
+  // Total 누적 (GMV 가중)
+  tot.gmv+=gmv;
+  PNL_METRICS.forEach(function(x){var av=(x[0]==='ppm')?ppmA:actVal(x[0]);var pv=planVal(x[0]);if(av!=='')tot.acc[x[0]]+=(+av)*gmv;if(pv!=='')tot.pln[x[0]]+=(+pv)*gmv;});
+  if(gapAmt!=='')tot.gapAmt+=gapAmt;
+  // Actual 블록 셀
+  var yy=m.slice(0,4), mm=+m.slice(5,7);
+  var html='<tr><td>'+yy+'-'+(mm<10?'0'+mm:mm)+'</td>';
+  html+='<td class="num" style="font-weight:600">'+fmtWon(gmv)+'</td>';
+  html+=inCell(m,'gmv_yoy');
+  // PPM: act모드=자동표시, plan모드=ppm_p 입력
+  html+=(pnlMode==='act')?pctCell(ppmA):inCell(m,'ppm_p','계획');
+  // CAC..Vine, NGM: act모드=_a 입력, plan모드=_p 입력
+  ['cac','reb','ad','pd','vine','ngm'].forEach(function(k){ html+=inCell(m, k+(pnlMode==='act'?'_a':'_p'), pnlMode==='act'?'':'계획'); });
+  html+=inCell(m,'ngm_yoy');
+  html+=inCell(m,'ngm_p','계획');   // Plan(NGM)
+  html+=pctCell(gap,true);
+  html+=amtCell(gapAmt);
+  // vs.plan 블록
+  html+=PNL_METRICS.map(function(x){var av=(x[0]==='ppm')?ppmA:actVal(x[0]);var pv=planVal(x[0]);var d=(av!==''&&pv!=='')?(+av-+pv):'';return pctCell(d,true);}).join('');
+  // vs.plan_Amt 블록
+  html+=PNL_METRICS.map(function(x){var av=(x[0]==='ppm')?ppmA:actVal(x[0]);var pv=planVal(x[0]);var d=(av!==''&&pv!=='')?((+av-+pv)/100*gmv):'';return amtCell(d);}).join('');
+  return html+'</tr>';
+}
+$('pnlAct').onclick=function(){pnlMode='act';$('pnlAct').className='active';$('pnlPlan').className='';renderPnl();};
+$('pnlPlan').onclick=function(){pnlMode='plan';$('pnlPlan').className='active';$('pnlAct').className='';renderPnl();};
+$('pnlClear').onclick=function(){ if(confirm('입력한 실적/계획 값을 모두 지웁니다. 진행할까요?')){ pnlData={}; pnlSave(); renderPnl(); } };
+$('pnlExport').onclick=function(){
+  var agg=pnlAgg(), months=Object.keys(agg).sort();
+  var head=['YY-MM','GMV','GMV_YoY','PPM','CAC%','Rebate%','AD%','PD%','Vine%','NGM','NGM_YoY','Plan','Gap','Gap_Amt'];
+  var lines=[head.join(',')];
+  months.forEach(function(m){var o=agg[m],ppmA=pnlPPM(o).toFixed(1);
+    var row=[m, Math.round(o.gmv), pnlGet(m,'gmv_yoy'), ppmA, pnlGet(m,'cac_a'), pnlGet(m,'reb_a'), pnlGet(m,'ad_a'), pnlGet(m,'pd_a'), pnlGet(m,'vine_a'), pnlGet(m,'ngm_a'), pnlGet(m,'ngm_yoy'), pnlGet(m,'ngm_p'), '', ''];
+    lines.push(row.join(','));
+  });
+  var blob=new Blob(["﻿"+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='월별실적.csv'; a.click();
+};
 
 /* ===========================================================
    발주 예측

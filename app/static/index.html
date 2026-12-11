@@ -18,6 +18,7 @@
       <button data-scr="sales"><span class="ic">🛒</span><em>판매 분석</em></button>
       <button data-scr="logi"><span class="ic">🚚</span><em>기본 물류 지표</em></button>
       <button data-scr="trend"><span class="ic">📈</span><em>구매 트렌드</em></button>
+      <button data-scr="pnl"><span class="ic">📋</span><em>월별 실적</em></button>
       <button data-scr="forecast"><span class="ic">📦</span><em>발주 예측</em></button>
       <div class="navsep">데이터</div>
       <button data-scr="data"><span class="ic">📁</span><em>데이터 관리</em></button>
@@ -172,6 +173,22 @@
         <div id="trCards" class="cards"></div>
         <div class="panel"><h2 style="margin-top:0">📈 구매 트렌드 <span class="sub" id="trInfo">막대=선택 지표 · 선=구매전환율(우축) · 유입↑ + 전환율↑ 일 때 매출 극대화 · 시간대별은 원본 데이터 필요</span></h2>
           <canvas id="trChart" height="90"></canvas>
+        </div>
+      </section>
+
+      <!-- ---------- 월별 실적 (계획 대비) 화면 — BM 손익 브리지 구조 ---------- -->
+      <section class="screen" id="scr-pnl">
+        <div class="bar consolebar">
+          <div class="frow">
+            <div class="fg"><label>입력 모드</label><div class="toggle" style="margin:0"><button id="pnlAct" class="active">실적 입력</button><button id="pnlPlan">계획 입력</button></div></div>
+            <div class="fg grow"><label>안내</label><span class="sub">GMV·PPM = 데이터 자동 / CAC%·Rebate%·AD%·PD%·Vine%·NGM·YoY·Plan = BM 숫자 입력(자동 저장) · 비용은 보통 음수(−) · vs.plan = 실적−계획</span></div>
+            <span class="sp" style="flex:1"></span>
+            <button class="btn" id="pnlExport">⬇ CSV 내보내기</button>
+            <button class="btn" id="pnlClear">입력 초기화</button>
+          </div>
+        </div>
+        <div class="panel"><h2 style="margin-top:0">📋 월별 실적 (계획 대비) <span class="sub" id="pnlInfo"></span></h2>
+          <div class="scrollbox mtxbox" style="max-height:620px"><table class="mtx" id="pnlTable"><thead id="pnlHead"></thead><tbody id="pnlBody"></tbody></table></div>
         </div>
       </section>
 
